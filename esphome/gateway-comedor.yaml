@@ -26,14 +26,15 @@ esp32:
     advanced:
       minimum_chip_revision: "3.1"
       sram1_as_iram: true
+      flash_chip: generic
 
 logger:
 
 api:
   encryption:
     key: !secret gateway_api_encryption_key
-  services:
-    - service: transmit_raw
+  actions:
+    - action: transmit_raw
       variables:
         raw_code: int[]
         repeat_times: int
@@ -45,7 +46,7 @@ api:
               times: !lambda return repeat_times;
               wait_time: !lambda return wait_time_ms;
 
-    - service: transmit_rc_switch
+    - action: transmit_rc_switch
       variables:
         code: string
         repeat_times: int
