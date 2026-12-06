@@ -43,6 +43,8 @@ reviews:
     - path: "tests/**"
       instructions: |
         Prefer pytest-homeassistant-custom-component fixtures, config-flow tests and entity state tests. Flag tests that call blocking helpers directly.
+  # Third-party tools require the Essentials plan or above (paid).
+  # They are inert on the free open-source plan; linting runs in GitHub Actions.
   tools:
     ruff:
       enabled: true

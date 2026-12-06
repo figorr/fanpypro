@@ -7,7 +7,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.const import CONF_MODE
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import config_validation as cv, selector
+from homeassistant.helpers import selector
 
 from .const import *
 
@@ -15,7 +15,8 @@ _LOGGER = logging.getLogger(__name__)
 
 
 def _slugify(text: str) -> str:
-    import re, unicodedata
+    import re
+    import unicodedata
     text = unicodedata.normalize("NFKD", text)
     text = text.encode("ascii", "ignore").decode("ascii")
     text = text.lower().replace(" ", "_").replace("-", "_")

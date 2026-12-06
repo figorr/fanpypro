@@ -27,5 +27,7 @@ target-version = "py312"
 line-length = 120
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "ASYNC"]
-ignore = ["F403", "F405"]
+# Focus on real errors and async safety; style-only rules (isort, pyupgrade)
+# and line length are left out for now.
+select = ["E", "F", "B", "ASYNC"]
+ignore = ["E501", "F403", "F405"]
