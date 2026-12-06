@@ -66,4 +66,9 @@ DEFAULT_GATEWAY_WAIT_MS = 4733
 # se ignora cualquier código RF recibido dentro de esta ventana.
 RF_ECHO_WINDOW = 2.0
 
+# Tiempo de silencio RF (segundos) antes de aplicar un toggle de luz.
+# Un mismo botón del mando puede generar varios eventos (repeticiones de trama);
+# se espera a que el burst termine para conmutar una sola vez.
+RF_TOGGLE_DEBOUNCE = 0.25
+
 

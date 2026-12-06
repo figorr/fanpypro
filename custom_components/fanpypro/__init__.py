@@ -187,6 +187,25 @@ def _get_wait(command_data, defaults):
     return defaults.get("wait", DEFAULT_GATEWAY_WAIT_MS)
 
 
+def _log_toggle_lights(zone: str, data: dict | None) -> None:
+    """Log which fans use the same code for light on/off (toggle remotes)."""
+    if not isinstance(data, dict):
+        return
+    for prefix, fan_codes in data.items():
+        if not isinstance(fan_codes, dict):
+            continue
+        luz_on = fan_codes.get("luz_on")
+        luz_off = fan_codes.get("luz_off")
+        if not isinstance(luz_on, dict) or not isinstance(luz_off, dict):
+            continue
+        code_on = luz_on.get("code")
+        if code_on and code_on == luz_off.get("code"):
+            _LOGGER.info(
+                "Light '%s' (%s) uses the same on/off code: toggle mode",
+                prefix, zone,
+            )
+
+
 async def _load_and_cache_codes(hass: HomeAssistant) -> None:
     codes_dir = hass.config.path("custom_components", CODES_DIR)
 
@@ -202,7 +221,9 @@ async def _load_and_cache_codes(hass: HomeAssistant) -> None:
             try:
                 with open(path, "r", encoding="utf-8") as f:
                     import yaml
-                    cache[zone] = yaml.safe_load(f)
+                    data = yaml.safe_load(f)
+                cache[zone] = data
+                _log_toggle_lights(zone, data)
             except Exception as e:
                 _LOGGER.warning("Failed to load codes for '%s': %s", zone, e)
         return cache
