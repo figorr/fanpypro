@@ -1,4 +1,4 @@
-﻿[build-system]
+[build-system]
 requires = ["setuptools>=75.0"]
 build-backend = "setuptools.backends._legacy:_Backend"
 
@@ -21,3 +21,11 @@ version_variable = "custom_components/fanpypro/version.py:__version__"
 changelog = { file = "CHANGELOG.md" }
 upload_to_pypi = false
 ci = false
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC"]
+ignore = ["F403", "F405"]

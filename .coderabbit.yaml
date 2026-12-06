@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: "en-US"
+
+reviews:
+  profile: "chill"
+  high_level_summary: true
+  poem: false
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!**/node_modules/**"
+    - "!**/dist/**"
+    - "!**/__pycache__/**"
+    - "!**/*.zip"
+    - "!custom_components/**/generated/**"
+    - "!CHANGELOG.md"
+    - "!package-lock.json"
+    - "!images/**"
+  path_instructions:
+    - path: "custom_components/**/*.py"
+      instructions: |
+        Review as a Home Assistant custom integration, not HA Core.
+        - Flag blocking work in the event loop (time.sleep, requests, open(), os.*, subprocess, heavy CPU) and require hass.async_add_executor_job or an async client.
+        - Require every bus listener, timer and scheduled callback to be removed in async_unload_entry or via async_on_remove.
+        - Entities: stable unique_id, async_write_ha_state only from the event loop, RestoreEntity handling, availability, and consistent device_info/has_entity_name/translation_key.
+        - Config/options flow: async_set_unique_id + _abort_if_unique_id_configured, Selector instead of free text, strings.json/translations kept in sync.
+        - Do not suggest English entity or friendly names: this integration intentionally uses Spanish names.
+        - Manifest: domain matches the folder, version is managed by semantic-release, iot_class and dependencies are correct.
+    - path: "custom_components/**/__init__.py"
+      instructions: |
+        Check setup/unload symmetry, hass.data cleanup, a single global RF listener, and that generated scripts.yaml is written in the executor with an atomic replace.
+    - path: "custom_components/**/fan.py"
+      instructions: |
+        Check asyncio.Lock usage, RF echo/debounce timers cancelled on removal, no state writes from threads, and that absolute fan commands stay idempotent.
+    - path: "custom_components/**/light.py"
+      instructions: |
+        Check that toggle debounce timers are cancelled on removal and that a duplicate RF event cannot toggle twice. Color/intensity commands are intentionally ignored by this ON/OFF entity.
+    - path: "esphome/**/*.yaml"
+      instructions: |
+        ESPHome gateway configs. Never commit secrets. On ESP32 OOK do not set gdo0_pin in cc1101; keep GDO0 on remote_transmitter and GDO2 on remote_receiver. Prefer flash_chip: generic, api.actions (not services) and enough TX repeats.
+    - path: "tests/**"
+      instructions: |
+        Prefer pytest-homeassistant-custom-component fixtures, config-flow tests and entity state tests. Flag tests that call blocking helpers directly.
+  tools:
+    ruff:
+      enabled: true
+      config_file: "pyproject.toml"
+    yamllint:
+      enabled: true
+    gitleaks:
+      enabled: true
+
+chat:
+  auto_reply: true
