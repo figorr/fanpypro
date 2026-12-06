@@ -1,3 +1,10 @@
+## [1.3.4](https://github.com/figorr/fanpypro/compare/v1.3.3...v1.3.4) (2026-12-06)
+
+
+### Bug Fixes
+
+* debounce RF light toggles to keep light state in sync ([7d686c1](https://github.com/figorr/fanpypro/commit/7d686c1b5a6b9d2940eafd1d6f35d97b6e15e2a2))
+
 ## [1.3.3](https://github.com/figorr/fanpypro/compare/v1.3.2...v1.3.3) (2026-09-22)
 
 
