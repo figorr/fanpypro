@@ -1,4 +1,5 @@
-﻿import logging
+﻿import asyncio
+import logging
 import os
 
 from homeassistant.config_entries import ConfigEntry
@@ -34,13 +35,41 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
             async def _direct_timer_finished(event):
                 entity_id = event.data.get("entity_id", "")
-                if prefix in entity_id:
+                if is_fan_timer(entity_id, prefix):
                     await hass.services.async_call(
                         "switch", "turn_off", {"entity_id": entity_fan}, blocking=True
                     )
 
             remove_listener = hass.bus.async_listen(
                 "timer.finished", _direct_timer_finished
+            )
+
+            async def _direct_timer_stopped(event):
+                if not is_timer_stop(event, prefix) or not hass.states.is_state(entity_fan, "on"):
+                    return
+                await asyncio.sleep(TIMER_SWITCH_GRACE)
+                if not has_running_timer(hass, prefix):
+                    await hass.services.async_call(
+                        "switch", "turn_off", {"entity_id": entity_fan}, blocking=True
+                    )
+
+            async def _direct_fan_off(event):
+                old, new = event.data.get("old_state"), event.data.get("new_state")
+                if event.data.get("entity_id") != entity_fan or not old or not new:
+                    return
+                if old.state != "on" or new.state != "off":
+                    return
+                for state in hass.states.async_all():
+                    if state.state in ("active", "paused") and is_fan_timer(state.entity_id, prefix):
+                        await hass.services.async_call(
+                            "timer", "cancel", {"entity_id": state.entity_id}, blocking=True
+                        )
+
+            entry.async_on_unload(
+                hass.bus.async_listen("state_changed", _direct_timer_stopped)
+            )
+            entry.async_on_unload(
+                hass.bus.async_listen("state_changed", _direct_fan_off)
             )
             hass.data[DOMAIN][entry.entry_id]["timer_listener"] = remove_listener
 

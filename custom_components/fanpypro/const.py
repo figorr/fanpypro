@@ -1,4 +1,6 @@
-﻿DOMAIN = "fanpypro"
+﻿import re
+
+DOMAIN = "fanpypro"
 
 CONF_MODE = "mode"
 CONF_NAME = "name"
@@ -81,5 +83,35 @@ RF_ECHO_WINDOW = 2.0
 # Un mismo botón del mando puede generar varios eventos (repeticiones de trama);
 # se espera a que el burst termine para conmutar una sola vez.
 RF_TOGGLE_DEBOUNCE = 0.25
+# Time to start another timer after cancelling one before the fan is switched off.
+TIMER_SWITCH_GRACE = 1.0
 
 
+def is_fan_timer(entity_id: str, prefix: str) -> bool:
+    """Tell whether a timer belongs to this fan and not to a numbered sibling.
+
+    "ventilador_salon" must not claim "timer.ventilador_salon_2_timer_1".
+    """
+    return (
+        entity_id.startswith("timer.")
+        and re.search(rf"{re.escape(prefix)}(?![a-z0-9])(?!_\d+_)", entity_id) is not None
+    )
+
+
+def is_timer_stop(event, prefix: str) -> bool:
+    """Tell whether a state change is one of this fan's timers stopping."""
+    old, new = event.data.get("old_state"), event.data.get("new_state")
+    return (
+        old is not None
+        and new is not None
+        and old.state in ("active", "paused")
+        and new.state == "idle"
+        and is_fan_timer(new.entity_id, prefix)
+    )
+
+
+def has_running_timer(hass, prefix: str) -> bool:
+    return any(
+        state.state in ("active", "paused") and is_fan_timer(state.entity_id, prefix)
+        for state in hass.states.async_all()
+    )

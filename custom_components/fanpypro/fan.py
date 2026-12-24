@@ -88,6 +88,9 @@ class FanpyProFanEntity(FanEntity, RestoreEntity):
         self.async_on_remove(
             self.hass.bus.async_listen("timer.finished", self._handle_timer_finished)
         )
+        self.async_on_remove(
+            self.hass.bus.async_listen("state_changed", self._handle_timer_stopped)
+        )
 
         self.async_write_ha_state()
 
@@ -102,7 +105,15 @@ class FanpyProFanEntity(FanEntity, RestoreEntity):
 
     async def _handle_timer_finished(self, event) -> None:
         entity_id = event.data.get("entity_id", "")
-        if self._prefix in entity_id:
+        if is_fan_timer(entity_id, self._prefix):
+            await self.async_turn_off()
+
+    async def _handle_timer_stopped(self, event) -> None:
+        """Switch off when a timer is cancelled, from the card or anywhere else."""
+        if not self._attr_is_on or not is_timer_stop(event, self._prefix):
+            return
+        await asyncio.sleep(TIMER_SWITCH_GRACE)
+        if not has_running_timer(self.hass, self._prefix):
             await self.async_turn_off()
 
     async def _handle_speed_change(self, event) -> None:
@@ -176,6 +187,7 @@ class FanpyProFanEntity(FanEntity, RestoreEntity):
                 self._attr_is_on = False
                 self._attr_percentage = 0
                 self.async_write_ha_state()
+                await self._cancel_active_timers()
 
     def _cancel_pending_rf_toggle(self) -> None:
         """Invalidate a pending RF toggle (a newer action wins)."""
@@ -207,6 +219,8 @@ class FanpyProFanEntity(FanEntity, RestoreEntity):
                 self._attr_is_on = True
                 self._attr_percentage = self._last_percentage
             self.async_write_ha_state()
+            if not self._attr_is_on:
+                await self._cancel_active_timers()
             _LOGGER.debug("Fan toggled from RF (debounced): is_on=%s", self._attr_is_on)
 
     async def async_will_remove_from_hass(self) -> None:
@@ -240,8 +254,7 @@ class FanpyProFanEntity(FanEntity, RestoreEntity):
     async def _cancel_active_timers(self) -> None:
         for state_obj in self.hass.states.async_all():
             if (state_obj.state == "active"
-                    and state_obj.entity_id.startswith("timer.")
-                    and self._prefix in state_obj.entity_id):
+                    and is_fan_timer(state_obj.entity_id, self._prefix)):
                 await self.hass.services.async_call(
                     "timer", "cancel", {"entity_id": state_obj.entity_id}, blocking=True
                 )

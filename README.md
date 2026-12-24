@@ -37,7 +37,7 @@ Fanpy Pro is the **backend companion** for the Fanpy Card. While the card provid
 - ✅ **Automatic entity creation** — (Remote): `fan.*` (power + speed), `light.*` (light), `select.*` (speed selector + timer count)
 - ✅ **Automatic entity creation** — (Direct): `select.*` only (speed selector + timer count) — fan/light entities managed externally
 - ✅ **State persistence** — entities restore their last state after HA restart (power, speed, light)
-- ✅ **Timer support** — configurable number of timer buttons (0-3), exposed via a `select.fanpypro_<prefix>_num_timers` entity that the card reads at runtime. Timer entities are created manually with the native HA timer helper; the fan entity cancels active timers automatically when the fan turns off. Timer entities entitiy_id should look like `timer.ventilador_{area}_*`.
+- ✅ **Timer support** — configurable number of timer buttons (0-3), exposed via a `select.fanpypro_<prefix>_num_timers` entity that the card reads at runtime. Timer entities are created manually with the native HA timer helper. The fan cancels its active timers when it is turned off (also from the physical remote), turns itself off when one of them finishes, and turns off shortly after a timer is cancelled from outside the card (unless another timer is started). Timer entity IDs must contain the fan prefix, e.g. `timer.ventilador_salon_timer_1`; timers of a numbered fan (`timer.ventilador_salon_2_timer_1`) only affect that fan.
 - ✅ **Multi-language support** — English, Spanish, Catalan
 - ✅ **HACS compatible**
 
