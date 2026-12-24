@@ -62,6 +62,17 @@ CODES_DIR = "fanpypro_codes"
 DEFAULT_GATEWAY_REPEAT = 10
 DEFAULT_GATEWAY_WAIT_MS = 4733
 
+# Modos de paridad para códigos RC capturados sin el bit de paridad final.
+# Algunos mandos (p. ej. Inspire) envían tramas de 30 bits: 20 de dirección,
+# 9 de comando y 1 de paridad. El receptor rc_switch pierde el último bit
+# al unirse su pulso con el hueco entre tramas, por lo que el código
+# capturado tiene 29 bits y hay que reconstruir el bit de paridad al transmitir.
+# En el protocolo Inspire los 10 bits de botón (9 de comando + paridad) tienen
+# un número impar de unos.
+PARITY_NONE = "none"
+PARITY_EVEN = "even"
+PARITY_ODD = "odd"
+
 # Ventana de supresión de eco RF (segundos). Tras una transmisión de HA,
 # se ignora cualquier código RF recibido dentro de esta ventana.
 RF_ECHO_WINDOW = 2.0

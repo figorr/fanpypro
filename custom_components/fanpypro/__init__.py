@@ -187,6 +187,104 @@ def _get_wait(command_data, defaults):
     return defaults.get("wait", DEFAULT_GATEWAY_WAIT_MS)
 
 
+def _get_parity(command_data, defaults):
+    if isinstance(command_data, dict) and "parity" in command_data:
+        return command_data["parity"]
+    return defaults.get("parity", PARITY_NONE)
+
+
+def _get_parity_bits(command_data, defaults):
+    if isinstance(command_data, dict) and "parity_bits" in command_data:
+        return command_data["parity_bits"]
+    return defaults.get("parity_bits")
+
+
+def _append_parity(code: str, parity, parity_bits=None) -> str:
+    """Rebuild the trailing parity bit that rc_switch receivers drop.
+
+    Some remotes (e.g. Inspire 29-bit protocol-1 fans) send a 30-bit frame:
+    20-bit address + 9-bit command + 1 parity bit. The receiver loses the
+    parity pulse because it merges into the inter-frame gap, so captured
+    codes are 29 bits long. The fan still expects that bit on replay.
+
+    ``parity_bits`` limits the parity calculation to the last N bits of the
+    code. For Inspire remotes use ``parity: odd`` with ``parity_bits: 9``:
+    the 10-bit button field (9-bit command + parity bit) always has an odd
+    number of ones. Without ``parity_bits`` the whole code is covered.
+    """
+    mode = str(parity or PARITY_NONE).lower()
+    if mode == PARITY_NONE:
+        return code
+    if not code or mode not in (PARITY_EVEN, PARITY_ODD) or any(c not in "01" for c in code):
+        _LOGGER.warning("Invalid parity setting '%s' for code '%s' - sending code unchanged", parity, code)
+        return code
+
+    covered = code
+    if parity_bits is not None:
+        try:
+            bits = int(parity_bits)
+        except (TypeError, ValueError):
+            bits = 0
+        if isinstance(parity_bits, bool) or bits < 1 or bits > len(code):
+            _LOGGER.warning(
+                "Invalid parity_bits '%s' for code '%s' - sending code unchanged",
+                parity_bits, code,
+            )
+            return code
+        covered = code[-bits:]
+
+    odd_ones = covered.count("1") % 2 == 1
+    if mode == PARITY_EVEN:
+        bit = "1" if odd_ones else "0"
+    else:
+        bit = "0" if odd_ones else "1"
+    return code + bit
+
+
+def _build_frame(code: str, command_data, defaults, tx: dict) -> str:
+    """Rebuild the frame to transmit from a captured code.
+
+    ``prefix``/``suffix`` restore bits the receiver drops. Parity is computed
+    on the captured code, before adding them.
+    """
+    parity = _get_parity(command_data, tx if "parity" in tx else defaults)
+    parity_bits = _get_parity_bits(command_data, tx if "parity_bits" in tx else defaults)
+    frame = _append_parity(code, parity, parity_bits)
+
+    prefix = str(tx.get("prefix", ""))
+    suffix = str(tx.get("suffix", ""))
+    if any(c not in "01" for c in prefix + suffix):
+        _LOGGER.warning("Invalid tx prefix/suffix '%s'/'%s' - ignoring them", prefix, suffix)
+        return frame
+    return prefix + frame + suffix
+
+
+def _build_raw_pulses(frame: str, tx: dict) -> list[int] | None:
+    """Convert a bit frame into raw timings (microseconds, negative = space).
+
+    With ``stop`` the frame ends in an extra closing pulse followed by ``gap``;
+    without it ``gap`` replaces the space of the last bit.
+    """
+    try:
+        short = int(tx["short"])
+        long = int(tx["long"])
+        gap = int(tx["gap"])
+        stop = int(tx.get("stop", 0))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if min(short, long, gap) <= 0 or stop < 0 or not frame or any(c not in "01" for c in frame):
+        return None
+
+    pulses = []
+    for bit in frame:
+        pulses += [long, -short] if bit == "1" else [short, -long]
+    if stop:
+        pulses += [stop, -gap]
+    else:
+        pulses[-1] = -gap
+    return pulses
+
+
 def _log_toggle_lights(zone: str, data: dict | None) -> None:
     """Log which fans use the same code for light on/off (toggle remotes)."""
     if not isinstance(data, dict):
@@ -392,7 +490,8 @@ def _build_gateway_scripts_yaml(
             continue
 
         block = _generate_command_block(
-            prefix, alias, display_name, cmd_key, cmd_data, defaults, device_service
+            prefix, alias, display_name, cmd_key, cmd_data, defaults, device_service,
+            fan_codes.get("tx"),
         )
         if block:
             lines.append(block)
@@ -402,19 +501,38 @@ def _build_gateway_scripts_yaml(
 
 def _generate_command_block(
     prefix: str, alias: str, display_name: str, cmd_key: str,
-    cmd_data: dict, defaults: dict, device_service: str
+    cmd_data: dict, defaults: dict, device_service: str, tx: dict | None = None,
 ) -> str | None:
-    repeat = _get_repeat(cmd_data, defaults)
+    tx = tx if isinstance(tx, dict) else {}
+    repeat = _get_repeat(cmd_data, {**defaults, **tx})
     rc_code = _get_rc_code(cmd_data)
     raw = _get_raw_code(cmd_data)
+    method = str(tx.get("method", "rc_switch")).lower()
 
     block = [f"{prefix}_{alias}:", "  sequence:"]
 
-    if rc_code:
+    if rc_code and method == "raw":
+        pulses = _build_raw_pulses(_build_frame(str(rc_code), cmd_data, defaults, tx), tx)
+        if pulses is None:
+            _LOGGER.warning(
+                "Invalid tx settings for '%s' (raw needs short, long and gap) — skipping '%s'",
+                prefix, cmd_key,
+            )
+            return None
+        block.append(f"  - action: esphome.{device_service}_transmit_raw")
+        block.append("    data:")
+        block.append(f"      raw_code: {pulses}")
+        block.append(f"      repeat_times: {repeat}")
+        # The inter-frame gap is already part of the pulses
+        block.append("      wait_time_ms: 0")
+    elif rc_code:
+        if method != "rc_switch":
+            _LOGGER.warning("Unknown tx method '%s' for '%s' — using rc_switch", method, prefix)
         protocol = _get_rc_protocol(cmd_data)
+        tx_code = _build_frame(str(rc_code), cmd_data, defaults, tx)
         block.append(f"  - action: esphome.{device_service}_transmit_rc_switch")
         block.append("    data:")
-        block.append(f"      code: '{rc_code}'")
+        block.append(f"      code: '{tx_code}'")
         block.append(f"      repeat_times: {repeat}")
         block.append(f"      protocol: {protocol}")
     elif raw:

@@ -21,9 +21,9 @@ Fanpy Pro was born to solve this. The idea was to build a combined RF receiver a
 
 **More info** can be found at [ESPHome project details](https://github.com/figorr/fanpypro/blob/master/esphome/README.md)
 
-However, while all codes are captured correctly by ESPHome, some of them fail to trigger the fan when retransmitted (what appears to be an ESPHome bug). To work around this, Fanpy Pro introduced the **Hybrid mode**: the ESP32+CC1101 continues **receiving** all codes from the physical remote (keeping HA synchronized), while a **Broadlink device** handles **transmission** using the previously learned codes. This gives reliable synchronization with zero desync.
+Some codes captured by ESPHome did not work when retransmitted. The cause is that the receiver can drop bits from the captured frame (the trailing parity bit, and on some fans also leading bits), and some fans need their own pulse timings. The `parity` settings and the per-fan `tx` block described below rebuild the real frame, so the CC1101 gateway can handle both reception and transmission. The **Hybrid mode** remains available: the ESP32+CC1101 **receives** the codes from the physical remote (keeping HA synchronized), while a **Broadlink device** handles **transmission** using previously learned codes.
 
-The Hybrid mode has been tested on **Inspire** brand fans sold at Leroy Merlin, specifically the **Huelva L** and **Sirocco Plus** models, where it works perfectly. If ESPHome transmission reliability improves in the future, the Broadlink could be removed entirely and the CC1101 alone would handle both receiving and transmitting.
+Both modes have been tested on **Inspire** brand fans sold at Leroy Merlin, including the **Huelva L** and **Sirocco Plus** models.
 
 ## Purpose
 
@@ -142,6 +142,26 @@ These files contain the RC Switch codes captured from your physical remote. With
 The integration itself will **not crash** on startup — it logs a warning and continues. But the fan will not respond to the physical remote and scripts will not be created.
 
 > **Tip**: After capturing codes (e.g., via ESPHome logs), save them as `gateway_{zone}_codes.yaml` in the directory above before running the config flow. If you add a new gateway later, just create the corresponding file and restart HA.
+
+#### Parity bit (Inspire and similar remotes)
+
+Some remotes send a 30-bit frame: 20-bit address + 9-bit command + 1 parity bit. ESPHome's `rc_switch` receiver drops the trailing parity bit (it merges into the inter-frame gap) and reports only 29 bits, so replaying the captured code fails for commands whose real parity bit is `1`.
+
+Add the parity settings to the `defaults` section of the gateway codes file (or to an individual command) to rebuild that bit when scripts are generated:
+
+```yaml
+defaults:
+  repeat: 10
+  wait: 0
+  parity: odd      # none | even | odd
+  parity_bits: 9   # number of trailing bits covered by the parity bit
+```
+
+For Inspire remotes (`Huelva L`, `Sirocco Plus`, etc.) use `parity: odd` and `parity_bits: 9`: the 10-bit button field (9 command bits + parity) always has an odd number of ones. Captured codes stay 29 bits long (used for RF event matching); the parity bit is appended only to the transmitted code. Omit these keys (`parity: none` by default) for remotes that do not use a parity bit. Reload the integration or restart HA after editing the codes file so `scripts.yaml` is regenerated.
+
+#### Per-fan transmit settings (`tx` block)
+
+Some fans also lose leading bits on reception, or use timings that `rc_switch` does not reproduce. An optional `tx` block per fan describes how to build the transmitted frame (prefix, suffix, `rc_switch` or raw timings, repeats) while the captured codes stay unchanged for state sync. See the [codes README](custom_components/fanpypro/codes/README.md).
 
 ### Card Configuration
 

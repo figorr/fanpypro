@@ -61,7 +61,7 @@ esphome run gateway-salon.yaml
 4. From the ESPHome logs, press each button on the original remote. Look for lines like:
 
 ```
-[I][remote.rc_switch:260]: Received RCSwitch Raw: protocol=1 data='11011101011010000001100110011'
+[I][remote.rc_switch:260]: Received RCSwitch Raw: protocol=1 data='10101010101010101010100110011'
 ```
 
 5. With the captured codes, create a `gateway_salon_codes.yaml` file in `{config_dir}/custom_components/fanpypro_codes/` (use the [template](../custom_components/fanpypro/codes/gateway_template_codes.yaml)).
@@ -76,9 +76,12 @@ Sends an RC Switch code using the detected protocol (protocol 1 for this remote)
 ```yaml
 service: esphome.gateway_salon_transmit_rc_switch
 data:
-  code: "11011101011010000001100110011"
+  code: "101010101010101010101001100110"  # 30 bits: 29 captured + parity bit
   repeat_times: 10
+  protocol: 1
 ```
+
+> **Note**: For Inspire remotes the real frame is 30 bits (20-bit address + 9-bit command + 1 parity bit). `rc_switch` captures only 29 bits, so the parity bit must be appended when calling this action manually. The integration does this automatically when `parity` is configured in the gateway codes file (see the main README).
 
 ### `transmit_raw`
 
@@ -99,7 +102,7 @@ When a physical remote button is pressed, the gateway fires the `esphome.fanpypr
 ```json
 {
   "device": "gateway-salon",
-  "code": "11011101011010000001100110011",
+  "code": "10101010101010101010100110011",
   "protocol": "1"
 }
 ```

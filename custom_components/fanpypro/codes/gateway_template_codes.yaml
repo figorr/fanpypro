@@ -15,6 +15,16 @@ device: gateway_cambiar
 defaults:
   repeat: 10
   wait: 0
+  # Paridad opcional (solo si los códigos capturados no se transmiten bien).
+  # Algunos mandos envían una trama más larga que la que captura rc_switch:
+  # p. ej. Inspire envía 30 bits = 20 de dirección + 9 de comando + 1 de
+  # paridad, pero rc_switch solo reporta 29 bits (pierde el bit de paridad).
+  # Con parity: odd y parity_bits: 9 se añade al transmitir el bit de paridad
+  # que hace que los 9 bits de comando + paridad tengan un número impar de unos.
+  # Si tus códigos no usan paridad, deja parity: none (u omite estas claves).
+  # Descomenta ambas claves si usas un mando Inspire (o similar):
+  # parity: odd
+  # parity_bits: 9
 
 # =============================================================================
 # Cada ventilador tiene su propia sección con el prefijo como clave.
@@ -25,56 +35,66 @@ defaults:
 
 ventilador_cambiar:
 
+  # --- Cómo transmitir (opcional, ver README.md de esta carpeta) ---
+  # Solo si los códigos capturados no funcionan con rc_switch y paridad.
+  # tx:
+  #   method: raw
+  #   prefix: '10'
+  #   short: 400
+  #   long: 1200
+  #   gap: 6350
+  #   repeat: 10
+
   # --- Power ---
   "on":
-    code: '11011101011010000001111001000'
+    code: '10101010101010101010111001000'
     protocol: 1
   "off":
-    code: '11011101011010000001110010001'
+    code: '10101010101010101010110010001'
     protocol: 1
 
   # --- Luz (opcional) ---
   luz_on:
-    code: '11011101011010000001100110011'
+    code: '10101010101010101010100110011'
     protocol: 1
   luz_off:
-    code: '11011101011010000001100110011'
+    code: '10101010101010101010100110011'
     protocol: 1
 
   # --- Temperatura de color (opcional) ---
   luz_calida:
-    code: '11011101011010000001100001011'
+    code: '10101010101010101010100001011'
     protocol: 1
   luz_fria:
-    code: '11011101011010000001100101011'
+    code: '10101010101010101010100101011'
     protocol: 1
 
   # --- Intensidad de luz (opcional) ---
   intensidad_alta:
-    code: '11011101011010000001011001100'
+    code: '10101010101010101010011001100'
     protocol: 1
   intensidad_baja:
-    code: '11011101011010000001010001101'
+    code: '10101010101010101010010001101'
     protocol: 1
 
   # --- Velocidades (tantas como tenga el ventilador, de 1 a 10) ---
   velocidad1:
-    code: '11011101011010000001111101000'
+    code: '10101010101010101010111101000'
     protocol: 1
   velocidad2:
-    code: '11011101011010000001111001000'
+    code: '10101010101010101010111001000'
     protocol: 1
   velocidad3:
-    code: '11011101011010000001110101001'
+    code: '10101010101010101010110101001'
     protocol: 1
   velocidad4:
-    code: '11011101011010000001110001001'
+    code: '10101010101010101010110001001'
     protocol: 1
   velocidad5:
-    code: '11011101011010000001101101010'
+    code: '10101010101010101010101101010'
     protocol: 1
   velocidad6:
-    code: '11011101011010000001101001010'
+    code: '10101010101010101010101001010'
     protocol: 1
 
   # --- Alternativa: usar códigos raw (array de pulsos) ---
