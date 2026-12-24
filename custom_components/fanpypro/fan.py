@@ -1,11 +1,13 @@
 ﻿import asyncio
 import logging
 import time
+from functools import partial
 
 from homeassistant.components.fan import FanEntity, FanEntityFeature
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import *
@@ -36,6 +38,8 @@ class FanpyProFanEntity(FanEntity, RestoreEntity):
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry, prefix: str, name: str, num_speeds: int) -> None:
         self._lock = asyncio.Lock()
         self._last_tx_time = 0.0
+        self._rf_toggle_cancel = None
+        self._rf_toggle_token = 0
         self._entry = entry
         self._prefix = prefix
         self._num_speeds = num_speeds
@@ -136,9 +140,14 @@ class FanpyProFanEntity(FanEntity, RestoreEntity):
             if not matching_commands:
                 return
 
+            has_speed = any(c.startswith("velocidad") for c in matching_commands)
+            if "on" in matching_commands and "off" in matching_commands and not has_speed:
+                self._schedule_rf_toggle()
+                return
+            self._cancel_pending_rf_toggle()
+
             if "on" in matching_commands:
                 if not self._attr_is_on:
-                    has_speed = any(c.startswith("velocidad") for c in matching_commands)
                     if not has_speed:
                         self._attr_is_on = True
                         self._attr_percentage = self._last_percentage
@@ -168,8 +177,45 @@ class FanpyProFanEntity(FanEntity, RestoreEntity):
                 self._attr_percentage = 0
                 self.async_write_ha_state()
 
+    def _cancel_pending_rf_toggle(self) -> None:
+        """Invalidate a pending RF toggle (a newer action wins)."""
+        self._rf_toggle_token += 1
+        if self._rf_toggle_cancel is not None:
+            self._rf_toggle_cancel()
+            self._rf_toggle_cancel = None
+
+    def _schedule_rf_toggle(self) -> None:
+        """Coalesce every RF event of one burst into a single power toggle.
+
+        Used when the remote sends the same code for on and off.
+        """
+        self._cancel_pending_rf_toggle()
+        token = self._rf_toggle_token
+        self._rf_toggle_cancel = async_call_later(
+            self.hass, RF_TOGGLE_DEBOUNCE, partial(self._apply_rf_toggle, token)
+        )
+
+    async def _apply_rf_toggle(self, token: int, _now) -> None:
+        async with self._lock:
+            if token != self._rf_toggle_token:
+                return
+            self._rf_toggle_cancel = None
+            if self._attr_is_on:
+                self._attr_is_on = False
+                self._attr_percentage = 0
+            else:
+                self._attr_is_on = True
+                self._attr_percentage = self._last_percentage
+            self.async_write_ha_state()
+            _LOGGER.debug("Fan toggled from RF (debounced): is_on=%s", self._attr_is_on)
+
+    async def async_will_remove_from_hass(self) -> None:
+        self._cancel_pending_rf_toggle()
+        await super().async_will_remove_from_hass()
+
     async def async_turn_on(self, percentage=None, preset_mode=None, **kwargs):
         async with self._lock:
+            self._cancel_pending_rf_toggle()
             _LOGGER.debug("async_turn_on(pct=%s, last=%s%%)", percentage, self._last_percentage)
             if percentage is None:
                 level = self._level_from_percentage(self._last_percentage) or 1
@@ -202,6 +248,7 @@ class FanpyProFanEntity(FanEntity, RestoreEntity):
 
     async def async_turn_off(self, **kwargs):
         async with self._lock:
+            self._cancel_pending_rf_toggle()
             if not self._attr_is_on:
                 return
             self._last_percentage = self._attr_percentage
@@ -219,6 +266,7 @@ class FanpyProFanEntity(FanEntity, RestoreEntity):
             await self.async_turn_off()
             return
         async with self._lock:
+            self._cancel_pending_rf_toggle()
             _LOGGER.debug("async_set_percentage(%d)", percentage)
             level = self._level_from_percentage(percentage)
             self._last_percentage = percentage
