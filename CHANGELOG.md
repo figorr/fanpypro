@@ -1,3 +1,16 @@
+# [1.4.0](https://github.com/figorr/fanpypro/compare/v1.3.4...v1.4.0) (2026-12-24)
+
+
+### Bug Fixes
+
+* switch the fan off when a timer is cancelled and scope timers per fan ([a3eb70e](https://github.com/figorr/fanpypro/commit/a3eb70ebb1a634d1102b523744fb05499d453bdf))
+* toggle the fan once when on and off share the same RF code ([ceb06bc](https://github.com/figorr/fanpypro/commit/ceb06bc371f875538d85f85b5b9c3caa5f0b2739))
+
+
+### Features
+
+* rebuild the real RF frame when transmitting through the gateway ([16d4184](https://github.com/figorr/fanpypro/commit/16d4184c5ffc8fd65a2a3f8c8e36f5033afa2a02))
+
 ## [1.3.4](https://github.com/figorr/fanpypro/compare/v1.3.3...v1.3.4) (2026-12-06)
 
 
